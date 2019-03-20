@@ -78,7 +78,7 @@ export default function() {
 
             // Get deposit details
             depositID = await rocketDepositAPI.getUserQueuedDepositAt.call(groupContract.address, user1, '3m', 0);
-            depositAmount = await minipool.getUserDeposit.call(user1);
+            depositAmount = await minipool.getUserDeposit.call(user1, groupContract.address);
 
             // Attempt to withdraw minipool deposit
             await assertThrows(scenarioWithdrawStakingMinipoolDeposit({
@@ -115,7 +115,7 @@ export default function() {
             });
 
             // Get deposit amount
-            depositAmount = await minipool.getUserDeposit.call(user1);
+            depositAmount = await minipool.getUserDeposit.call(user1, groupContract.address);
 
             // Withdraw remaining minipool deposit
             await scenarioWithdrawStakingMinipoolDeposit({
@@ -135,7 +135,7 @@ export default function() {
 
             // Get deposit details
             depositID = await rocketDepositAPI.getUserQueuedDepositAt.call(groupContract.address, user2, '3m', 0);
-            depositAmount = await minipool.getUserDeposit.call(user2);
+            depositAmount = await minipool.getUserDeposit.call(user2, groupContract.address);
 
             // Attempt to withdraw minipool deposit
             await assertThrows(scenarioWithdrawStakingMinipoolDeposit({
@@ -249,7 +249,7 @@ export default function() {
                 gas: 5000000,
             }), 'Withdrew from a minipool with an invalid group ID');
 
-            // Valid parameters; invalid depositor
+            // Valid parameters; invalid withdrawer
             await assertThrows(scenarioAPIWithdrawStakingMinipoolDeposit({
                 groupID: groupContract.address,
                 userID: user2,
