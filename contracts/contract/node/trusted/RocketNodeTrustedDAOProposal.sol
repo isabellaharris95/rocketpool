@@ -61,8 +61,6 @@ contract RocketNodeTrustedDAOProposal is RocketBase, RocketNodeTrustedDAOProposa
     constructor(address _rocketStorageAddress) RocketBase(_rocketStorageAddress) public {
         // Version
         version = 1;
-        // Set some initial settings
-        setUint(keccak256(abi.encodePacked(daoProposalNameSpace, "setting", "quorum")), 0.51 ether);
     }
 
 
