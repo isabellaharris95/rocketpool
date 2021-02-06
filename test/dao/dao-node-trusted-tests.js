@@ -5,16 +5,16 @@ import { registerNode, setNodeTrusted } from '../_helpers/node';
 import { mintDummyRPL } from '../token/scenario-rpl-mint-fixed';
 import { burnFixedRPL } from '../token/scenario-rpl-burn-fixed';
 import { allowDummyRPL } from '../token/scenario-rpl-allow-fixed';
-import { setDaoNodeTrustedBootstrapMember, setDAONodeTrustedBootstrapSetting } from './scenario-dao-node-trusted-bootstrap';
-import { daoNodeTrustedExecute, getDAOMemberIsValid, getDAONodeMemberCount, daoNodeTrustedPropose, daoNodeTrustedVote, daoNodeTrustedCancel, daoNodeTrustedMemberJoin, daoNodeTrustedMemberLeave, daoNodeTrustedMemberReplace, getDAONodeProposalQuorumVotesRequired, } from './scenario-dao-node-trusted';
-import { proposalStates, getDAOProposalState, getDAOProposalStartBlock, getDAOProposalEndBlock, getDAOProposalVotesFor, getDAOProposalVotesAgainst } from './scenario-dao-proposal';
+import { setDaoNodeTrustedBootstrapMember, setDAONodeTrustedBootstrapSetting, setDaoNodeTrustedBootstrapModeDisabled } from './scenario-dao-node-trusted-bootstrap';
+import { daoNodeTrustedExecute, getDAOMemberIsValid, getDAONodeMemberCount, daoNodeTrustedPropose, daoNodeTrustedVote, daoNodeTrustedCancel, daoNodeTrustedMemberJoin, daoNodeTrustedMemberLeave, daoNodeTrustedMemberReplace, } from './scenario-dao-node-trusted';
+import { proposalStates, getDAOProposalState, getDAOProposalStartBlock, getDAOProposalEndBlock } from './scenario-dao-proposal';
 
 // Contracts
-import { RocketDAONodeTrusted, RocketDAONodeTrustedActions, RocketDAONodeTrustedSettings, RocketVault, RocketTokenRPL } from '../_utils/artifacts'; 
+import { RocketDAONodeTrusted, RocketDAONodeTrustedActions, RocketDAONodeTrustedSettings, RocketDAONodeTrustedSettingsMembers, RocketDAONodeTrustedSettingsProposals, RocketTokenRPL } from '../_utils/artifacts'; 
 
 
 export default function() {
-    contract('RocketDAONodeTrusted', async (accounts) => {
+    contract.only('RocketDAONodeTrusted', async (accounts) => {
 
 
         // Accounts
@@ -90,7 +90,7 @@ export default function() {
         //
         // Start Tests
         //
-
+        
         it(printTitle('userOne', 'fails to be added as a trusted node dao member as they are not a registered node'), async () => {
             // Set as trusted dao member via bootstrapping
             await shouldRevert(setDaoNodeTrustedBootstrapMember('rocketpool', 'node@home.com', userOne, {
@@ -112,20 +112,11 @@ export default function() {
                 from: owner
             }), 'Owner the same DAO member twice', 'This node is already part of the trusted node DAO');
         });
-
-  
-        it(printTitle('owner', 'fails to add more than the 3 min required bootstrap trusted node dao members'), async () => {
-            // Add our 3rd member
-            await bootstrapMemberAdd(registeredNode1, 'rocketpool', 'node@home.com');
-            // Set as trusted dao member via bootstrapping
-            await shouldRevert(bootstrapMemberAdd(registeredNode2, 'rocketpool', 'node@home.com')
-                , 'Owner added more than 3 bootstrap trusted node dao members', 'Bootstrap mode not engaged, min DAO member count has been met');
-        });
-        
+      
 
         it(printTitle('owner', 'updates quorum setting while bootstrap mode is enabled'), async () => {
             // Set as trusted dao member via bootstrapping
-            await setDAONodeTrustedBootstrapSetting('quorum', web3.utils.toWei('0.55'), {
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsMembers, 'members.quorum', web3.utils.toWei('0.55'), {
                 from: owner
             });
         });
@@ -133,42 +124,45 @@ export default function() {
 
         it(printTitle('owner', 'updates RPL bond setting while bootstrap mode is enabled'), async () => {
             // Set RPL Bond at 10K RPL
-            await setDAONodeTrustedBootstrapSetting('rplbond', web3.utils.toWei('10000'), {
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsMembers, 'members.rplbond', web3.utils.toWei('10000'), {
                 from: owner
             });
         });
 
         it(printTitle('userOne', 'fails to update RPL bond setting while bootstrap mode is enabled as they are not the owner'), async () => {
             // Update setting
-            await shouldRevert(setDAONodeTrustedBootstrapSetting('rplbond', web3.utils.toWei('10000'), {
+            await shouldRevert(setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsMembers, 'members.rplbond', web3.utils.toWei('10000'), {
                 from: userOne
             }), 'UserOne changed RPL bond setting', 'Account is not a temporary guardian');
         });
-
-
+        
         it(printTitle('owner', 'fails to update setting after bootstrap mode is disabled'), async () => {
             // Add our 3rd member
             await bootstrapMemberAdd(registeredNode1, 'rocketpool', 'node@home.com');
-            // Update setting
-            await shouldRevert(setDAONodeTrustedBootstrapSetting('quorum', web3.utils.toWei('0.55'), {
+            // Disable bootstrap mode
+            await setDaoNodeTrustedBootstrapModeDisabled({
                 from: owner
-            }), 'Owner updated setting after bootstrap mode is disabled', 'Bootstrap mode not engaged, min DAO member count has been met');
+            })
+            // Update setting
+            await shouldRevert(setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsMembers, 'quorum', web3.utils.toWei('0.55'), {
+                from: owner
+            }), 'Owner updated setting after bootstrap mode is disabled', 'Bootstrap mode not engaged');
         });
+        
 
-
-        it(printTitle('owner', 'fails to set quorum setting below 51% while bootstrap mode is enabled'), async () => {
+        it(printTitle('owner', 'fails to set quorum setting as 0% while bootstrap mode is enabled'), async () => {
             // Update setting
-            await shouldRevert(setDAONodeTrustedBootstrapSetting('quorum', web3.utils.toWei('0.50'), {
+            await shouldRevert(setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsMembers, 'members.quorum', web3.utils.toWei('0'), {
                 from: owner
-            }), 'Owner changed quorum setting to invalid value', 'Quorum setting must be >= 51% and <= 90%');
+            }), 'Owner changed quorum setting to invalid value', 'Quorum setting must be > 0 & <= 90%');
         });
 
     
         it(printTitle('owner', 'fails to set quorum setting above 90% while bootstrap mode is enabled'), async () => {
             // Update setting
-            await shouldRevert(setDAONodeTrustedBootstrapSetting('quorum', web3.utils.toWei('0.91'), {
+            await shouldRevert(setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsMembers, 'members.quorum', web3.utils.toWei('0.91'), {
                 from: owner
-            }), 'Owner changed quorum setting to invalid value', 'Quorum setting must be >= 51% and <= 90%');
+            }), 'Owner changed quorum setting to invalid value', 'Quorum setting must be > 0 & <= 90%');
         });
         
 
@@ -176,7 +170,7 @@ export default function() {
         it(printTitle('registeredNode1', 'verify trusted node quorum votes required is correct'), async () => {
             // Load contracts
             const rocketDAONodeTrusted = await RocketDAONodeTrusted.deployed();
-            const rocketDAONodeTrustedSettings = await RocketDAONodeTrustedSettings.deployed();
+            const rocketDAONodeTrustedSettings = await RocketDAONodeTrustedSettingsMembers.deployed();
             // How many trusted nodes do we have?
             let trustedNodeCount =  await rocketDAONodeTrusted.getMemberCount({
                 from: registeredNode1,
@@ -196,17 +190,17 @@ export default function() {
         // The big test
         it(printTitle('registeredNodeTrusted1&2', 'create two proposals for two new members that are voted in, one then chooses to leave and is allowed too'), async () => {
             // Get the DAO settings
-            let daoNodesettings = await RocketDAONodeTrustedSettings.deployed();
-            // Total current members
-            let totalMembers = await getDAONodeMemberCount();
+            let daoNodesettings = await RocketDAONodeTrustedSettingsMembers.deployed();
             // How much RPL is required for a trusted node bond?
             let rplBondAmount = web3.utils.fromWei(await daoNodesettings.getRPLBond());
             // Setup our proposal settings
             let proposalVoteBlocks = 10;
             let proposalVoteExecuteBlocks = 10;
             // Update now while in bootstrap mode
-            await setDAONodeTrustedBootstrapSetting('proposal.vote.blocks', proposalVoteBlocks, { from: owner });
-            await setDAONodeTrustedBootstrapSetting('proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.vote.blocks', proposalVoteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
+            // Disable bootstrap mode
+            await setDaoNodeTrustedBootstrapModeDisabled({ from: owner });
             // New Member 1
             // Encode the calldata for the proposal
             let proposalCalldata1 = web3.eth.abi.encodeFunctionCall(
@@ -278,6 +272,7 @@ export default function() {
             // Member can now leave and collect any RPL bond
             await daoNodeTrustedMemberLeave(registeredNodeTrusted2, {from: registeredNodeTrusted2});
         });
+        
 
         // Test various proposal states
         it(printTitle('registeredNodeTrusted1', 'creates a proposal and verifies the proposal states as it passes and is executed'), async () => {
@@ -288,8 +283,8 @@ export default function() {
             let proposalVoteBlocks = 10;
             let proposalVoteExecuteBlocks = 10; 
             // Update now while in bootstrap mode
-            await setDAONodeTrustedBootstrapSetting('proposal.vote.blocks', proposalVoteBlocks, { from: owner });
-            await setDAONodeTrustedBootstrapSetting('proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.vote.blocks', proposalVoteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
             // Add our 3rd member
             await bootstrapMemberAdd(registeredNode1, 'rocketpool', 'node@home.com');
             // Now registeredNodeTrusted2 wants to leave
@@ -332,8 +327,8 @@ export default function() {
             let proposalVoteBlocks = 10;
             let proposalVoteExecuteBlocks = 10; 
             // Update now while in bootstrap mode
-            await setDAONodeTrustedBootstrapSetting('proposal.vote.blocks', proposalVoteBlocks, { from: owner });
-            await setDAONodeTrustedBootstrapSetting('proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.vote.blocks', proposalVoteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
             // Add our 3rd member
             await bootstrapMemberAdd(registeredNode1, 'rocketpool', 'node@home.com');
             // Now registeredNodeTrusted2 wants to leave
@@ -372,8 +367,8 @@ export default function() {
             let proposalVoteBlocks = 10;
             let proposalVoteExecuteBlocks = 10; 
             // Update now while in bootstrap mode
-            await setDAONodeTrustedBootstrapSetting('proposal.vote.blocks', proposalVoteBlocks, { from: owner });
-            await setDAONodeTrustedBootstrapSetting('proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.vote.blocks', proposalVoteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
             // Encode the calldata for the proposal
             let proposalCalldata = web3.eth.abi.encodeFunctionCall(
                 {name: 'proposalInvite', type: 'function', inputs: [{type: 'string', name: '_id'},{type: 'string', name: '_email'}, {type: 'address', name: '_nodeAddress'}]},
@@ -400,8 +395,8 @@ export default function() {
             let proposalVoteBlocks = 10;
             let proposalVoteExecuteBlocks = 10; 
             // Update now while in bootstrap mode
-            await setDAONodeTrustedBootstrapSetting('proposal.vote.blocks', proposalVoteBlocks, { from: owner });
-            await setDAONodeTrustedBootstrapSetting('proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.vote.blocks', proposalVoteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
             // Encode the calldata for the proposal
             let proposalCalldata = web3.eth.abi.encodeFunctionCall(
                 {name: 'proposalLeave', type: 'function', inputs: [{type: 'address', name: '_nodeAddress'}]},
@@ -435,9 +430,9 @@ export default function() {
             // New member to replace current member
             let newMember = registeredNode2;
             // Update now while in bootstrap mode
-            await setDAONodeTrustedBootstrapSetting('proposal.vote.blocks', proposalVoteBlocks, { from: owner });
-            await setDAONodeTrustedBootstrapSetting('proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
-            await setDAONodeTrustedBootstrapSetting('proposal.action.blocks', proposalActionBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.vote.blocks', proposalVoteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.action.blocks', proposalActionBlocks, { from: owner });
             // Encode the calldata for the proposal
             let proposalCalldata = web3.eth.abi.encodeFunctionCall(
                 {name: 'proposalReplace', type: 'function', inputs: [{type: 'address', name: '_memberNodeAddress'}, {type: 'string', name: '_replaceId'},{type: 'string', name: '_replaceEmail'}, {type: 'address', name: '__replaceNodeAddress'}]},
@@ -471,8 +466,8 @@ export default function() {
             let proposalVoteBlocks = 10;
             let proposalVoteExecuteBlocks = 10; 
             // Update now while in bootstrap mode
-            await setDAONodeTrustedBootstrapSetting('proposal.vote.blocks', proposalVoteBlocks, { from: owner });
-            await setDAONodeTrustedBootstrapSetting('proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.vote.blocks', proposalVoteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
             // Add our 3rd member
             await bootstrapMemberAdd(registeredNode1, 'rocketpool', 'node@home.com');
             // How much bond has registeredNodeTrusted2 paid?
@@ -511,8 +506,8 @@ export default function() {
             let proposalVoteBlocks = 10;
             let proposalVoteExecuteBlocks = 10; 
             // Update now while in bootstrap mode
-            await setDAONodeTrustedBootstrapSetting('proposal.vote.blocks', proposalVoteBlocks, { from: owner });
-            await setDAONodeTrustedBootstrapSetting('proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.vote.blocks', proposalVoteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
             // Encode the calldata for the proposal
             let proposalCalldata = web3.eth.abi.encodeFunctionCall(
                 {name: 'proposalLeave', type: 'function', inputs: [{type: 'address', name: '_nodeAddress'}]},
@@ -540,8 +535,8 @@ export default function() {
             let proposalVoteBlocks = 10;
             let proposalVoteExecuteBlocks = 10; 
             // Update now while in bootstrap mode
-            await setDAONodeTrustedBootstrapSetting('proposal.vote.blocks', proposalVoteBlocks, { from: owner });
-            await setDAONodeTrustedBootstrapSetting('proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.vote.blocks', proposalVoteBlocks, { from: owner });
+            await setDAONodeTrustedBootstrapSetting(RocketDAONodeTrustedSettingsProposals, 'proposal.execute.blocks', proposalVoteExecuteBlocks, { from: owner });
             // Encode the calldata for the proposal
             let proposalCalldata = web3.eth.abi.encodeFunctionCall(
                 {name: 'proposalLeave', type: 'function', inputs: [{type: 'address', name: '_nodeAddress'}]},

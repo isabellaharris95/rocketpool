@@ -15,9 +15,9 @@ abstract contract RocketDAOProtocolSettings is RocketBase, RocketDAOProtocolSett
 
 
     // Only allow updating from the DAO proposals contract
-    modifier onlyDAONetworkProposal() {
+    modifier onlyDAOProtocolProposal() {
         // If this contract has been initialised, only allow access from the proposals contract
-        if(getBool(keccak256(abi.encodePacked(settingNameSpace, "deployed")))) require(getContractAddress('rocketDAOProtocolProposals') == msg.sender, "Only DAO Network Proposals contract can update a setting");
+        if(getBool(keccak256(abi.encodePacked(settingNameSpace, "deployed")))) require(getContractAddress('rocketDAOProtocolProposals') == msg.sender, "Only DAO Protocol Proposals contract can update a setting");
         _;
     }
 
@@ -25,7 +25,7 @@ abstract contract RocketDAOProtocolSettings is RocketBase, RocketDAOProtocolSett
     // Construct
     constructor(address _rocketStorageAddress, string memory _settingNameSpace) RocketBase(_rocketStorageAddress) {
         // Apply the setting namespace
-        settingNameSpace = keccak256(abi.encodePacked("dao.network.setting", _settingNameSpace));
+        settingNameSpace = keccak256(abi.encodePacked("dao.protocol.setting", _settingNameSpace));
     }
 
 
@@ -37,7 +37,7 @@ abstract contract RocketDAOProtocolSettings is RocketBase, RocketDAOProtocolSett
     } 
 
     // Update a Uint setting, can only be executed by the DAO contract when a majority on a setting proposal has passed and been executed
-    function setSettingUint(string memory _settingPath, uint256 _value) virtual public override onlyDAONetworkProposal {
+    function setSettingUint(string memory _settingPath, uint256 _value) virtual public override onlyDAOProtocolProposal {
         // Update setting now
         setUint(keccak256(abi.encodePacked(settingNameSpace, _settingPath)), _value);
     } 
@@ -51,7 +51,7 @@ abstract contract RocketDAOProtocolSettings is RocketBase, RocketDAOProtocolSett
     } 
 
     // Update a setting, can only be executed by the DAO contract when a majority on a setting proposal has passed and been executed
-    function setSettingBool(string memory _settingPath, bool _value) virtual public override onlyDAONetworkProposal {
+    function setSettingBool(string memory _settingPath, bool _value) virtual public override onlyDAOProtocolProposal {
         // Update setting now
         setBool(keccak256(abi.encodePacked(settingNameSpace, _settingPath)), _value);
     }
