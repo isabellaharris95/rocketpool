@@ -4,6 +4,8 @@ pragma solidity 0.7.6;
 
 interface RocketDAOProtocolSettingsNetworkInterface {
     function getNodeConsensusThreshold() external view returns (uint256);
+    function getNodePenaltyThreshold() external view returns (uint256);
+    function getPerPenaltyRate() external view returns (uint256);
     function getSubmitBalancesEnabled() external view returns (bool);
     function getSubmitBalancesFrequency() external view returns (uint256);
     function getSubmitPricesEnabled() external view returns (bool);
