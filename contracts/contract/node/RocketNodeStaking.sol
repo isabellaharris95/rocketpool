@@ -29,7 +29,7 @@ contract RocketNodeStaking is RocketBase, RocketNodeStakingInterface {
 
     // Construct
     constructor(RocketStorageInterface _rocketStorageAddress) RocketBase(_rocketStorageAddress) {
-        version = 1;
+        version = 2;
     }
 
     // Get/set the total RPL stake amount
@@ -168,11 +168,11 @@ contract RocketNodeStaking is RocketBase, RocketNodeStakingInterface {
     }
 
     // Accept an RPL stake from any address for a specified node
-    function stakeRPLFor(address _nodeAddress, uint256 _amount) external onlyLatestContract("rocketNodeStaking", address(this)) onlyRegisteredNode(_nodeAddress) {
+    function stakeRPLFor(address _nodeAddress, uint256 _amount) override external onlyLatestContract("rocketNodeStaking", address(this)) onlyRegisteredNode(_nodeAddress) {
         _stakeRPL(_nodeAddress, _amount);
     }
 
-    function _stakeRPL(address _nodeAddress, uint256 _amount) {
+    function _stakeRPL(address _nodeAddress, uint256 _amount) internal {
         // Load contracts
         address rplTokenAddress = getContractAddress("rocketTokenRPL");
         address rocketVaultAddress = getContractAddress("rocketVault");
