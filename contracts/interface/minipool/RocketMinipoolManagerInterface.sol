@@ -31,5 +31,4 @@ interface RocketMinipoolManagerInterface {
     function decrementNodeStakingMinipoolCount(address _nodeAddress) external;
     function incrementNodeFinalisedMinipoolCount(address _nodeAddress) external;
     function setMinipoolPubkey(bytes calldata _pubkey) external;
-    function getMinipoolBytecode() external pure returns (bytes memory);
 }
