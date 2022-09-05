@@ -2,7 +2,7 @@ import {
     RocketMinipoolDelegate, RocketMinipoolFactory,
     RocketMinipoolManager,
     RocketMinipoolManagerOld,
-    RocketNodeDeposit,
+    RocketNodeDeposit, RocketNodeDepositOld,
     RocketStorage,
 } from '../_utils/artifacts';
 import { getTxContractEvents } from '../_utils/contract';
@@ -23,7 +23,7 @@ export async function deposit(minimumNodeFee, txOptions) {
     ] = await Promise.all([
         RocketMinipoolManager.deployed(),
         RocketMinipoolFactory.deployed(),
-        RocketNodeDeposit.deployed(),
+        RocketNodeDepositOld.deployed(),
         RocketStorage.deployed()
     ]);
 
@@ -94,7 +94,7 @@ export async function deposit(minimumNodeFee, txOptions) {
     let depositData = {
         pubkey: getValidatorPubkey(),
         withdrawalCredentials: Buffer.from(withdrawalCredentials.substr(2), 'hex'),
-        amount: BigInt(16000000000), // gwei
+        amount: BigInt(16000000000), // 16 ETH in gwei
         signature: getValidatorSignature(),
     };
 

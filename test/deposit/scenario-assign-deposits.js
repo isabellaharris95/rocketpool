@@ -1,4 +1,11 @@
-import { RocketDepositPool, RocketDAOProtocolSettingsDeposit, RocketMinipoolQueue, RocketDAOProtocolSettingsMinipool, RocketVault } from '../_utils/artifacts';
+import {
+    RocketDepositPool,
+    RocketDAOProtocolSettingsDeposit,
+    RocketMinipoolQueue,
+    RocketDAOProtocolSettingsMinipool,
+    RocketVault,
+    RocketDepositPoolOld,
+} from '../_utils/artifacts';
 
 
 // Assign deposits to minipools
@@ -12,7 +19,7 @@ export async function assignDeposits(txOptions) {
         rocketDAOProtocolSettingsMinipool,
         rocketVault,
     ] = await Promise.all([
-        RocketDepositPool.deployed(),
+        RocketDepositPoolOld.deployed(),
         RocketDAOProtocolSettingsDeposit.deployed(),
         RocketMinipoolQueue.deployed(),
         RocketDAOProtocolSettingsMinipool.deployed(),
