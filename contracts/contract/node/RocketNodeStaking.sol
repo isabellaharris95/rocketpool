@@ -29,7 +29,7 @@ contract RocketNodeStaking is RocketBase, RocketNodeStakingInterface {
 
     // Construct
     constructor(RocketStorageInterface _rocketStorageAddress) RocketBase(_rocketStorageAddress) {
-        version = 2;
+        version = 3;
     }
 
     // Get/set the total RPL stake amount
@@ -60,43 +60,6 @@ contract RocketNodeStaking is RocketBase, RocketNodeStakingInterface {
     }
     function setNodeRPLStakedTime(address _nodeAddress, uint256 _time) private {
         setUint(keccak256(abi.encodePacked("rpl.staked.node.time", _nodeAddress)), _time);
-    }
-
-    // Get the total effective RPL stake amount
-    function getTotalEffectiveRPLStake() override external view returns (uint256) {
-        // Load contracts
-        RocketNetworkPricesInterface rocketNetworkPrices = RocketNetworkPricesInterface(getContractAddress("rocketNetworkPrices"));
-        return rocketNetworkPrices.getEffectiveRPLStake();
-    }
-
-    // Calculate total effective RPL stake, this features a potentially unbounded loop so can not be called on-chain
-    // Instead, it is intended to be called by oracle nodes to be submitted alongside price updates
-    function calculateTotalEffectiveRPLStake(uint256 offset, uint256 limit, uint256 rplPrice) override external view returns (uint256) {
-        // Load contracts
-        RocketMinipoolManagerInterface rocketMinipoolManager = RocketMinipoolManagerInterface(getContractAddress("rocketMinipoolManager"));
-        RocketDAOProtocolSettingsMinipoolInterface rocketDAOProtocolSettingsMinipool = RocketDAOProtocolSettingsMinipoolInterface(getContractAddress("rocketDAOProtocolSettingsMinipool"));
-        RocketDAOProtocolSettingsNodeInterface rocketDAOProtocolSettingsNode = RocketDAOProtocolSettingsNodeInterface(getContractAddress("rocketDAOProtocolSettingsNode"));
-        // Calculate current max RPL stake per minipool
-        uint256 maxRplStakePerMinipool = rocketDAOProtocolSettingsMinipool.getHalfDepositUserAmount()
-            .mul(rocketDAOProtocolSettingsNode.getMaximumPerMinipoolStake());
-        // Loop all nodes and calculate their effective rate to sum
-        AddressSetStorageInterface addressSetStorage = AddressSetStorageInterface(getContractAddress("addressSetStorage"));
-        bytes32 key = keccak256("nodes.index");
-        uint256 totalNodes = addressSetStorage.getCount(key);
-        uint256 max = offset.add(limit);
-        if (max > totalNodes || limit == 0) { max = totalNodes; }
-        uint256 total = 0;
-        for (uint i = offset; i < max; i++){
-            // Get the node's address from the set
-            address nodeAddress = addressSetStorage.getItem(key, i);
-            // Get node's current RPL stake
-            uint256 rplStake = getNodeRPLStake(nodeAddress);
-            uint256 maxRplStake = maxRplStakePerMinipool.mul(rocketMinipoolManager.getNodeStakingMinipoolCount(nodeAddress)).div(rplPrice);
-            // Calculate node's maximum RPL stake
-            if (rplStake < maxRplStake) { total = total.add(rplStake); }
-            else { total = total.add(maxRplStake); }
-        }
-        return total;
     }
 
     // Get a node's effective RPL stake amount
@@ -188,7 +151,6 @@ contract RocketNodeStaking is RocketBase, RocketNodeStakingInterface {
         // Update RPL stake amounts & node RPL staked block
         increaseTotalRPLStake(_amount);
         increaseNodeRPLStake(_nodeAddress, _amount);
-        updateTotalEffectiveRPLStake(_nodeAddress, rplStake, rplStake.add(_amount));
         setNodeRPLStakedTime(_nodeAddress, block.timestamp);
         // Emit RPL staked event
         emit RPLStaked(_nodeAddress, _amount, block.timestamp);
@@ -210,47 +172,10 @@ contract RocketNodeStaking is RocketBase, RocketNodeStakingInterface {
         // Update RPL stake amounts
         decreaseTotalRPLStake(_amount);
         decreaseNodeRPLStake(msg.sender, _amount);
-        updateTotalEffectiveRPLStake(msg.sender, rplStake, rplStake.sub(_amount));
         // Transfer RPL tokens to node address
         rocketVault.withdrawToken(rocketStorage.getNodeWithdrawalAddress(msg.sender), IERC20(getContractAddress("rocketTokenRPL")), _amount);
         // Emit RPL withdrawn event
         emit RPLWithdrawn(msg.sender, _amount, block.timestamp);
-    }
-
-    // Updates the stored total effective rate based on a node's changing staking balance
-    function updateTotalEffectiveRPLStake(address _nodeAddress, uint256 _oldStake, uint256 _newStake) private {
-        // Load contracts
-        RocketMinipoolManagerInterface rocketMinipoolManager = RocketMinipoolManagerInterface(getContractAddress("rocketMinipoolManager"));
-        RocketNetworkPricesInterface rocketNetworkPrices = RocketNetworkPricesInterface(getContractAddress("rocketNetworkPrices"));
-        RocketDAOProtocolSettingsMinipoolInterface rocketDAOProtocolSettingsMinipool = RocketDAOProtocolSettingsMinipoolInterface(getContractAddress("rocketDAOProtocolSettingsMinipool"));
-        RocketDAOProtocolSettingsNodeInterface rocketDAOProtocolSettingsNode = RocketDAOProtocolSettingsNodeInterface(getContractAddress("rocketDAOProtocolSettingsNode"));
-        // Require price consensus
-        require(rocketNetworkPrices.inConsensus(), "Network is not in consensus");
-        // Get the node's maximum possible stake
-        uint256 maxRplStake = rocketDAOProtocolSettingsMinipool.getHalfDepositUserAmount()
-            .mul(rocketDAOProtocolSettingsNode.getMaximumPerMinipoolStake())
-            .mul(rocketMinipoolManager.getNodeStakingMinipoolCount(_nodeAddress))
-            .div(rocketNetworkPrices.getRPLPrice());
-        // Easy out if total stake isn't changing
-        if (_oldStake >= maxRplStake && _newStake >= maxRplStake) {
-            return;
-        }
-        // Check if we have to decrease total
-        if (_oldStake > _newStake) {
-            uint256 decrease = _oldStake.sub(_newStake);
-            uint256 delta = maxRplStake.sub(_newStake);
-            if (decrease < delta) { delta = decrease; }
-            rocketNetworkPrices.decreaseEffectiveRPLStake(delta);
-            return;
-        }
-        // Check if we have to increase total
-        if (_newStake > _oldStake) {
-            uint256 increase = _newStake.sub(_oldStake);
-            uint256 delta = maxRplStake.sub(_oldStake);
-            if (delta > increase) { delta = increase; }
-            rocketNetworkPrices.increaseEffectiveRPLStake(delta);
-        }
-        // _oldStake == _newStake (do nothing but shouldn't happen)
     }
 
     // Slash a node's RPL by an ETH amount
@@ -269,7 +194,6 @@ contract RocketNodeStaking is RocketBase, RocketNodeStakingInterface {
         // Update RPL stake amounts
         decreaseTotalRPLStake(rplSlashAmount);
         decreaseNodeRPLStake(_nodeAddress, rplSlashAmount);
-        updateTotalEffectiveRPLStake(_nodeAddress, rplStake, rplStake.sub(rplSlashAmount));
         // Emit RPL slashed event
         emit RPLSlashed(_nodeAddress, rplSlashAmount, _ethSlashAmount, block.timestamp);
     }
