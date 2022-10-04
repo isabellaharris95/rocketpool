@@ -46,13 +46,18 @@ contract RocketDepositPool is RocketBase, RocketDepositPoolInterface, RocketVaul
 
     // Construct
     constructor(RocketStorageInterface _rocketStorageAddress) RocketBase(_rocketStorageAddress) {
-        version = 2;
+        version = 3;
+    }
+
+    // Returns the amount of the deposit pool that was contributed by the minipool queue
+    function getNodeBalance() private view returns (uint256) {
+        return getUint("deposit.pool.node.balance");
     }
 
     // Current deposit pool balance
     function getBalance() override public view returns (uint256) {
         RocketVaultInterface rocketVault = RocketVaultInterface(getContractAddress("rocketVault"));
-        return rocketVault.balanceOf("rocketDepositPool");
+        return rocketVault.balanceOf("rocketDepositPool").sub(getNodeBalance());
     }
 
     // Excess deposit pool balance (in excess of minipool queue capacity)
@@ -88,6 +93,15 @@ contract RocketDepositPool is RocketBase, RocketDepositPoolInterface, RocketVaul
         emit DepositReceived(msg.sender, msg.value, block.timestamp);
         // Process deposit
         processDeposit(rocketVault, rocketDAOProtocolSettingsDeposit);
+    }
+
+    // Accepts ETH deposit from the node deposit contract (does not mint rETH)
+    function nodeDeposit() override external payable onlyThisLatestContract onlyLatestContract("rocketNodeDeposit", msg.sender) {
+        // Deposit ETH into the vault
+        RocketVaultInterface rocketVault = RocketVaultInterface(getContractAddress("rocketVault"));
+        rocketVault.depositEther{value: msg.value}();
+        // Increase recorded node balance
+        addUint("deposit.pool.node.balance", msg.value);
     }
 
     // Recycle a deposit from a dissolved minipool
@@ -146,8 +160,55 @@ contract RocketDepositPool is RocketBase, RocketDepositPoolInterface, RocketVaul
             return false;
         }
         // Load contracts
-        RocketDAOProtocolSettingsMinipoolInterface rocketDAOProtocolSettingsMinipool = RocketDAOProtocolSettingsMinipoolInterface(getContractAddress("rocketDAOProtocolSettingsMinipool"));
         RocketMinipoolQueueInterface rocketMinipoolQueue = RocketMinipoolQueueInterface(getContractAddress("rocketMinipoolQueue"));
+        // Decide which queue processing implementation to use based on queue contents
+        if (rocketMinipoolQueue.getContainsLegacy()) {
+            return _assignDepositsLegacy(rocketMinipoolQueue, _rocketVault, _rocketDAOProtocolSettingsDeposit);
+        } else {
+            return _assignDepositsNew(rocketMinipoolQueue, _rocketVault, _rocketDAOProtocolSettingsDeposit);
+        }
+    }
+
+    function _assignDepositsNew(RocketMinipoolQueueInterface _rocketMinipoolQueue, RocketVaultInterface _rocketVault, RocketDAOProtocolSettingsDepositInterface _rocketDAOProtocolSettingsDeposit) private returns (bool) {
+        // Load contracts
+        RocketDAOProtocolSettingsMinipoolInterface rocketDAOProtocolSettingsMinipool = RocketDAOProtocolSettingsMinipoolInterface(getContractAddress("rocketDAOProtocolSettingsMinipool"));
+        // Calculate the number of minipools to assign
+        uint256 maxAssignments = _rocketDAOProtocolSettingsDeposit.getMaximumDepositAssignments();
+        uint256 variableDepositAmount = rocketDAOProtocolSettingsMinipool.getVariableDepositAmount();
+        uint256 scalingCount = msg.value.div(variableDepositAmount);
+        uint256 totalEthCount = _rocketVault.balanceOf("rocketDepositPool").div(variableDepositAmount);
+        uint256 assignments = _rocketDAOProtocolSettingsDeposit.getMaximumDepositSocialisedAssignments().add(scalingCount);
+        if (assignments > totalEthCount) {
+            assignments = totalEthCount;
+        }
+        if (assignments > maxAssignments) {
+            assignments = maxAssignments;
+        }
+        address[] memory minipools = _rocketMinipoolQueue.dequeueMinipools(assignments);
+        if (minipools.length > 0){
+            // Withdraw ETH from vault
+            uint256 totalEther = minipools.length.mul(variableDepositAmount);
+            _rocketVault.withdrawEther(totalEther);
+            // Loop over minipools and deposit the amount required to reach launch balance
+            uint256 nodeBalanceReduction = 0;
+            for (uint256 i = 0; i < minipools.length; i++) {
+                RocketMinipoolInterface minipool = RocketMinipoolInterface(minipools[i]);
+                // Calculate the reduction in node balance from this minipool
+                nodeBalanceReduction = nodeBalanceReduction.add(minipool.getNodeTopUpValue());
+                // Assign deposit to minipool
+                minipool.deposit{value: variableDepositAmount}();
+                // Emit deposit assigned event
+                emit DepositAssigned(minipools[i], variableDepositAmount, block.timestamp);
+            }
+            // Decrease node balance
+            subUint("deposit.pool.node.balance", nodeBalanceReduction);
+        }
+        return true;
+    }
+
+    function _assignDepositsLegacy(RocketMinipoolQueueInterface _rocketMinipoolQueue, RocketVaultInterface _rocketVault, RocketDAOProtocolSettingsDepositInterface _rocketDAOProtocolSettingsDeposit) private returns (bool) {
+        // Load contracts
+        RocketDAOProtocolSettingsMinipoolInterface rocketDAOProtocolSettingsMinipool = RocketDAOProtocolSettingsMinipoolInterface(getContractAddress("rocketDAOProtocolSettingsMinipool"));
         // Setup initial variable values
         uint256 balance = _rocketVault.balanceOf("rocketDepositPool");
         uint256 totalEther = 0;
@@ -160,14 +221,14 @@ contract RocketDepositPool is RocketBase, RocketDepositPoolInterface, RocketVaul
         for (uint256 i = 0; i < maxAssignments; ++i) {
             // Optimised for multiple of the same deposit type
             if (count == 0) {
-                (depositType, count) = rocketMinipoolQueue.getNextDeposit();
+                (depositType, count) = _rocketMinipoolQueue.getNextDepositLegacy();
                 if (depositType == MinipoolDeposit.None) { break; }
                 minipoolCapacity = rocketDAOProtocolSettingsMinipool.getDepositUserAmount(depositType);
             }
             count--;
             if (minipoolCapacity == 0 || balance.sub(totalEther) < minipoolCapacity) { break; }
             // Dequeue the minipool
-            address minipoolAddress = rocketMinipoolQueue.dequeueMinipoolByDeposit(depositType);
+            address minipoolAddress = _rocketMinipoolQueue.dequeueMinipoolByDepositLegacy(depositType);
             // Update running total
             totalEther = totalEther.add(minipoolCapacity);
             // Add assignment
