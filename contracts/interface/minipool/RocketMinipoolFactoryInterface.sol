@@ -6,5 +6,5 @@ import "../../types/MinipoolDeposit.sol";
 
 interface RocketMinipoolFactoryInterface {
     function getMinipoolBytecode() external pure returns (bytes memory);
-    function deployContract(address _nodeAddress, MinipoolDeposit _depositType, uint256 _salt) external returns (address);
+    function deployContract(address _nodeAddress, uint256 _salt) external returns (address);
 }
