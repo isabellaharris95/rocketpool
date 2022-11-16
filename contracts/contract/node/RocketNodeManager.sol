@@ -37,7 +37,7 @@ contract RocketNodeManager is RocketBase, RocketNodeManagerInterface {
 
     // Construct
     constructor(RocketStorageInterface _rocketStorageAddress) RocketBase(_rocketStorageAddress) {
-        version = 2;
+        version = 3;
     }
 
     // Get the number of nodes in the network
@@ -316,42 +316,18 @@ contract RocketNodeManager is RocketBase, RocketNodeManagerInterface {
     }
 
     /// @notice Convenience function to return all on-chain details about a given node
+    /// @param _nodeAddress Address of the node to query details for
     function getNodeDetails(address _nodeAddress) override public view returns (NodeDetails memory nodeDetails) {
         // Get contracts
         RocketNodeStakingInterface rocketNodeStaking = RocketNodeStakingInterface(getContractAddress("rocketNodeStaking"));
+        RocketNodeDepositInterface rocketNodeDeposit = RocketNodeDepositInterface(getContractAddress("rocketNodeDeposit"));
         RocketNodeDistributorFactoryInterface rocketNodeDistributorFactory = RocketNodeDistributorFactoryInterface(getContractAddress("rocketNodeDistributorFactory"));
         RocketMinipoolManagerInterface rocketMinipoolManager = RocketMinipoolManagerInterface(getContractAddress("rocketMinipoolManager"));
         IERC20 rocketTokenRETH = IERC20(getContractAddress("rocketTokenRETH"));
         IERC20 rocketTokenRPL = IERC20(getContractAddress("rocketTokenRPL"));
         IERC20 rocketTokenRPLFixedSupply = IERC20(getContractAddress("rocketTokenRPLFixedSupply"));
-        // Node details
-        nodeDetails.withdrawalAddress = rocketStorage.getNodeWithdrawalAddress(_nodeAddress);
-        nodeDetails.pendingWithdrawalAddress = rocketStorage.getNodePendingWithdrawalAddress(_nodeAddress);
-        nodeDetails.exists = getNodeExists(_nodeAddress);
-        nodeDetails.registrationTime = getNodeRegistrationTime(_nodeAddress);
-        nodeDetails.timezoneLocation = getNodeTimezoneLocation(_nodeAddress);
-        nodeDetails.feeDistributorInitialised = getFeeDistributorInitialised(_nodeAddress);
-        nodeDetails.rewardNetwork = getRewardNetwork(_nodeAddress);
-        // Staking details
-        nodeDetails.rplStake = rocketNodeStaking.getNodeRPLStake(_nodeAddress);
-        nodeDetails.effectiveRPLStake = rocketNodeStaking.getNodeEffectiveRPLStake(_nodeAddress);
-        nodeDetails.minimumRPLStake = rocketNodeStaking.getNodeMinimumRPLStake(_nodeAddress);
-        nodeDetails.maximumRPLStake = rocketNodeStaking.getNodeMaximumRPLStake(_nodeAddress);
-        nodeDetails.ethMatched = rocketNodeStaking.getNodeETHMatched(_nodeAddress);
-        nodeDetails.ethMatchedLimit = rocketNodeStaking.getNodeETHMatchedLimit(_nodeAddress);
-        // Distributor details
-        nodeDetails.feeDistributorAddress = rocketNodeDistributorFactory.getProxyAddress(_nodeAddress);
-        uint256 distributorBalance = nodeDetails.feeDistributorAddress.balance;
-        RocketNodeDistributorInterface distributor = RocketNodeDistributorInterface(nodeDetails.feeDistributorAddress);
-        nodeDetails.distributorBalanceNodeETH = distributor.getNodeShare();
-        nodeDetails.distributorBalanceUserETH = distributorBalance.sub(nodeDetails.distributorBalanceNodeETH);
-        // Minipool details
-        nodeDetails.minipoolCount = rocketMinipoolManager.getNodeMinipoolCount(_nodeAddress);
-        // Balance details
-        nodeDetails.balanceETH = _nodeAddress.balance;
-        nodeDetails.balanceRETH = rocketTokenRETH.balanceOf(_nodeAddress);
-        nodeDetails.balanceRPL = rocketTokenRPL.balanceOf(_nodeAddress);
-        nodeDetails.balanceOldRPL = rocketTokenRPLFixedSupply.balanceOf(_nodeAddress);
+        // Call internal method
+        return _getNodeDetails(_nodeAddress, rocketNodeStaking, rocketNodeDeposit, rocketNodeDistributorFactory, rocketMinipoolManager, rocketTokenRETH, rocketTokenRPL, rocketTokenRPLFixedSupply);
     }
 
     /// @notice Returns a slice of the node operator address set
@@ -386,17 +362,28 @@ contract RocketNodeManager is RocketBase, RocketNodeManagerInterface {
     function getAllNodeDetails(uint256 _offset, uint256 _limit) override external view returns (NodeDetails[] memory) {
         // Get contracts
         AddressSetStorageInterface addressSetStorage = AddressSetStorageInterface(getContractAddress("addressSetStorage"));
+        RocketNodeStakingInterface rocketNodeStaking = RocketNodeStakingInterface(getContractAddress("rocketNodeStaking"));
+        RocketNodeDepositInterface rocketNodeDeposit = RocketNodeDepositInterface(getContractAddress("rocketNodeDeposit"));
+        RocketNodeDistributorFactoryInterface rocketNodeDistributorFactory = RocketNodeDistributorFactoryInterface(getContractAddress("rocketNodeDistributorFactory"));
+        RocketMinipoolManagerInterface rocketMinipoolManager = RocketMinipoolManagerInterface(getContractAddress("rocketMinipoolManager"));
+        IERC20 rocketTokenRETH = IERC20(getContractAddress("rocketTokenRETH"));
+        IERC20 rocketTokenRPL = IERC20(getContractAddress("rocketTokenRPL"));
+        IERC20 rocketTokenRPLFixedSupply = IERC20(getContractAddress("rocketTokenRPLFixedSupply"));
         // Precompute node key
         bytes32 nodeKey = keccak256(abi.encodePacked("nodes.index"));
         // Iterate over the requested minipool range
-        uint256 totalNodes = getNodeCount();
         uint256 max = _offset.add(_limit);
-        if (max > totalNodes || _limit == 0) { max = totalNodes; }
+        {
+            uint256 totalNodes = getNodeCount();
+            if (max > totalNodes || _limit == 0) { max = totalNodes; }
+        }
         // Create array big enough for every minipool
         NodeDetails[] memory nodeDetails = new NodeDetails[](max.sub(_offset));
         uint256 total = 0;
         for (uint256 i = _offset; i < max; i++) {
-            nodeDetails[total] = getNodeDetails(addressSetStorage.getItem(nodeKey, i));
+            nodeDetails[total] = _getNodeDetails(addressSetStorage.getItem(nodeKey, i),
+                rocketNodeStaking, rocketNodeDeposit, rocketNodeDistributorFactory,
+                rocketMinipoolManager, rocketTokenRETH, rocketTokenRPL, rocketTokenRPLFixedSupply);
             total++;
         }
         // Dirty hack to cut unused elements off end of return value
@@ -405,4 +392,48 @@ contract RocketNodeManager is RocketBase, RocketNodeManagerInterface {
         }
         return nodeDetails;
     }
+
+    /// @dev Internal method to get all details about a node
+    function _getNodeDetails(address _nodeAddress,
+        RocketNodeStakingInterface rocketNodeStaking,
+        RocketNodeDepositInterface rocketNodeDeposit,
+        RocketNodeDistributorFactoryInterface rocketNodeDistributorFactory,
+        RocketMinipoolManagerInterface rocketMinipoolManager,
+        IERC20 rocketTokenRETH,
+        IERC20 rocketTokenRPL,
+        IERC20 rocketTokenRPLFixedSupply
+    ) internal view returns (NodeDetails memory nodeDetails) {
+        // Node details
+        nodeDetails.withdrawalAddress = rocketStorage.getNodeWithdrawalAddress(_nodeAddress);
+        nodeDetails.pendingWithdrawalAddress = rocketStorage.getNodePendingWithdrawalAddress(_nodeAddress);
+        nodeDetails.exists = getNodeExists(_nodeAddress);
+        nodeDetails.registrationTime = getNodeRegistrationTime(_nodeAddress);
+        nodeDetails.timezoneLocation = getNodeTimezoneLocation(_nodeAddress);
+        nodeDetails.feeDistributorInitialised = getFeeDistributorInitialised(_nodeAddress);
+        nodeDetails.rewardNetwork = getRewardNetwork(_nodeAddress);
+        // Staking details
+        nodeDetails.rplStake = rocketNodeStaking.getNodeRPLStake(_nodeAddress);
+        nodeDetails.effectiveRPLStake = rocketNodeStaking.getNodeEffectiveRPLStake(_nodeAddress);
+        nodeDetails.minimumRPLStake = rocketNodeStaking.getNodeMinimumRPLStake(_nodeAddress);
+        nodeDetails.maximumRPLStake = rocketNodeStaking.getNodeMaximumRPLStake(_nodeAddress);
+        nodeDetails.ethMatched = rocketNodeStaking.getNodeETHMatched(_nodeAddress);
+        nodeDetails.ethMatchedLimit = rocketNodeStaking.getNodeETHMatchedLimit(_nodeAddress);
+        // Distributor details
+        nodeDetails.feeDistributorAddress = rocketNodeDistributorFactory.getProxyAddress(_nodeAddress);
+        uint256 distributorBalance = nodeDetails.feeDistributorAddress.balance;
+        RocketNodeDistributorInterface distributor = RocketNodeDistributorInterface(nodeDetails.feeDistributorAddress);
+        nodeDetails.distributorBalanceNodeETH = distributor.getNodeShare();
+        nodeDetails.distributorBalanceUserETH = distributorBalance.sub(nodeDetails.distributorBalanceNodeETH);
+        // Minipool details
+        nodeDetails.minipoolCount = rocketMinipoolManager.getNodeMinipoolCount(_nodeAddress);
+        // Balance details
+        nodeDetails.balanceETH = _nodeAddress.balance;
+        nodeDetails.balanceRETH = rocketTokenRETH.balanceOf(_nodeAddress);
+        nodeDetails.balanceRPL = rocketTokenRPL.balanceOf(_nodeAddress);
+        nodeDetails.balanceOldRPL = rocketTokenRPLFixedSupply.balanceOf(_nodeAddress);
+        nodeDetails.depositCreditBalance = rocketNodeDeposit.getNodeDepositCredit(_nodeAddress);
+        // Return
+        return nodeDetails;
+    }
+
 }

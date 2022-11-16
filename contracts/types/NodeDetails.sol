@@ -22,6 +22,7 @@ struct NodeDetails {
     uint256 balanceRETH;
     uint256 balanceRPL;
     uint256 balanceOldRPL;
+    uint256 depositCreditBalance;
     uint256 distributorBalanceUserETH;
     uint256 distributorBalanceNodeETH;
     address withdrawalAddress;
