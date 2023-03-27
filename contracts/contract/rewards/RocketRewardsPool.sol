@@ -31,7 +31,7 @@ contract RocketRewardsPool is RocketBase, RocketRewardsPoolInterface {
     // Construct
     constructor(RocketStorageInterface _rocketStorageAddress) RocketBase(_rocketStorageAddress) {
         // Version
-        version = 2;
+        version = 3;
     }
 
     function getRewardIndex() override public view returns(uint256) {
