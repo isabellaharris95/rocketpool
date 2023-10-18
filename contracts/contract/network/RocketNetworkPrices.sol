@@ -27,11 +27,6 @@ contract RocketNetworkPrices is RocketBase, RocketNetworkPricesInterface {
         blockKey = keccak256("network.prices.updated.block");
     }
 
-    // TODO: Handle default price case
-    function initialisePrice() external {
-        setRPLPrice(0.01 ether);
-    }
-
     /// @notice Returns the block number which prices are current for
     function getPricesBlock() override public view returns (uint256) {
         return getUint(blockKey);
